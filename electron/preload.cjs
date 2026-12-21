@@ -37,15 +37,9 @@ const platform = Object.freeze({
     close: () => ipcRenderer.invoke('db:close')
   }),
   http: Object.freeze({
-    fetch: (request, signal) => {
-      if (signal?.aborted) return Promise.reject(new DOMException('The operation was aborted', 'AbortError'));
-      const requestId = crypto.randomUUID();
-      const abort = () => ipcRenderer.send('http:abort', requestId);
-      signal?.addEventListener('abort', abort, { once: true });
-      return ipcRenderer.invoke('http:fetch', { ...request, requestId }).catch((error) => {
-        if (signal?.aborted) throw new DOMException('The operation was aborted', 'AbortError');
-        throw error;
-      }).finally(() => signal?.removeEventListener('abort', abort));
+    fetch: (request, requestId) => ipcRenderer.invoke('http:fetch', { ...request, requestId }),
+    abort: (requestId) => {
+      if (typeof requestId === 'string') ipcRenderer.send('http:abort', requestId);
     }
   }),
   window: Object.freeze({

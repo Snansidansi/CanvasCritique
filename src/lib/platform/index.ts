@@ -28,9 +28,10 @@ export interface CanvasCritiquePlatform {
     close(): Promise<void>;
   };
   http: {
-    fetch(request: { url: string; method?: string; headers?: Array<[string, string]>; body?: Uint8Array }, signal?: AbortSignal): Promise<{
+    fetch(request: { url: string; method?: string; headers?: Array<[string, string]>; body?: Uint8Array }, requestId: string): Promise<{
       status: number; statusText: string; headers: Array<[string, string]>; body: Uint8Array;
     }>;
+    abort(requestId: string): void;
   };
   window: {
     state(): Promise<{ x: number; y: number; width: number; height: number; isMaximized: boolean; isFullscreen: boolean; zoomLevel: number }>;
@@ -158,19 +159,31 @@ export async function electronFetch(input: RequestInfo | URL, init?: RequestInit
   } else if (!hasInitBody && request?.body) {
     body = new Uint8Array(await request.clone().arrayBuffer());
   }
-  const response = await platform.http.fetch({
-    url,
-    method,
-    headers: [...headers.entries()],
-    body
-  }, init?.signal ?? request?.signal);
-  const noBodyStatus = response.status === 204 || response.status === 205 || response.status === 304;
-  const responseBody = new Uint8Array(response.body);
-  return new Response(noBodyStatus ? null : responseBody.buffer as ArrayBuffer, {
-    status: response.status,
-    statusText: response.statusText,
-    headers: response.headers
-  });
+  const signal = init?.signal ?? request?.signal ?? undefined;
+  if (signal?.aborted) throw new DOMException('The operation was aborted', 'AbortError');
+  const requestId = crypto.randomUUID();
+  const abort = () => platform.http.abort(requestId);
+  signal?.addEventListener('abort', abort, { once: true });
+  try {
+    const response = await platform.http.fetch({
+      url,
+      method,
+      headers: [...headers.entries()],
+      body
+    }, requestId);
+    const noBodyStatus = response.status === 204 || response.status === 205 || response.status === 304;
+    const responseBody = new Uint8Array(response.body);
+    return new Response(noBodyStatus ? null : responseBody.buffer as ArrayBuffer, {
+      status: response.status,
+      statusText: response.statusText,
+      headers: response.headers
+    });
+  } catch (error) {
+    if (signal?.aborted) throw new DOMException('The operation was aborted', 'AbortError');
+    throw error;
+  } finally {
+    signal?.removeEventListener('abort', abort);
+  }
 }
 
 export { electronFetch as fetch };
