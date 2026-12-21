@@ -2,7 +2,7 @@ import { electronFetch as tauriFetch } from '../platform';
 import { store } from '../state/store.svelte';
 import { t } from './i18n';
 import { backupDatabase, replaceDatabase, getDb, getSettings, saveSettings, getCanvasDataDir, loadTaskSolutionFromDisk, loadAllCanvasMetadata, updateLocalCanvasMetadata, syncAttemptsTableWithFiles, loadAttemptFromDisk, saveAttemptToDisk } from '../db';
-import { defaultSettings } from '../state/defaults';
+import { defaultSettings, defaultProjects } from '../state/defaults';
 import { appLocalDataDir, appDataDir, join, readFile, remove, exists, mkdir, readDir, stat, writeFile } from '../platform';
 import pkg from '../../../package.json';
 
@@ -238,6 +238,34 @@ async function computeSha256(bytes: Uint8Array): Promise<string> {
   const hashBuffer = await crypto.subtle.digest('SHA-256', bytes as any);
   const hashArray = Array.from(new Uint8Array(hashBuffer));
   return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
+async function isLocalDatabaseEmpty(db: any): Promise<boolean> {
+  try {
+    const count = async (sql: string, params: any[] = []): Promise<number> => {
+      const rows = await db.select(sql, params) as Array<{ count: number }>;
+      return Number(rows[0]?.count || 0);
+    };
+
+    if ((await count('SELECT COUNT(*) as count FROM task_attempts')) > 0) return false;
+    if ((await count('SELECT COUNT(*) as count FROM media')) > 0) return false;
+    if ((await count('SELECT COUNT(*) as count FROM custom_backgrounds')) > 0) return false;
+
+    const defaultProjectIds = new Set(defaultProjects.map(p => p.id));
+    const defaultTaskIds = new Set(defaultProjects.flatMap(p => (p.tasks || []).map(t => t.id)));
+    const projects = await db.select('SELECT id FROM projects') as Array<{ id: string }>;
+    const tasks = await db.select('SELECT id FROM tasks') as Array<{ id: string }>;
+    const profiles = await db.select('SELECT id FROM profiles') as Array<{ id: string }>;
+
+    if (projects.some(p => !defaultProjectIds.has(p.id))) return false;
+    if (tasks.some(t => !defaultTaskIds.has(t.id))) return false;
+    if (profiles.some(p => p.id !== 'default-profile')) return false;
+
+    return true;
+  } catch (err) {
+    console.error('[WebDAV Sync] Failed to determine local database emptiness:', err);
+    return false;
+  }
 }
 
 async function saveLocalSyncState(timestamp: string, dbHash: string): Promise<void> {
@@ -523,14 +551,18 @@ export async function syncWebDav(forceMode?: 'download' | 'upload', skipCleanup 
     const remoteTimestamp = remoteMeta?.lastSyncedTimestamp || '0';
     const remoteDbHash = remoteMeta?.dbHash;
 
-    const effectiveMode = forceMode || settings.webdavSyncMode || 'bidirectional';
-
     // Get SHA-256 hash of the local database by backing it up first
     const appData = await appDataDir();
     const localBackupPath = await join(appData, BACKUP_DB_FILE);
     await backupDatabase(localBackupPath);
     const dbBytes = await readFile(localBackupPath);
     const localDbHash = await computeSha256(dbBytes);
+
+    const localDbEmpty = await isLocalDatabaseEmpty(getDb());
+    const downloadOnlyEmptyLocal = localDbEmpty && forceMode !== 'upload';
+    const effectiveMode = downloadOnlyEmptyLocal
+      ? 'download'
+      : (forceMode || settings.webdavSyncMode || 'bidirectional');
 
     const hasDbChanges = remoteDbHash !== localDbHash;
     const isForced = !!forceMode;
@@ -539,9 +571,21 @@ export async function syncWebDav(forceMode?: 'download' | 'upload', skipCleanup 
     let dbModifiedDuringSync = false;
     let filesTransferred = false;
 
-    // 2. If remote DB is newer (or forced download) AND has changes, download and replace local DB
-    const shouldDownload = (effectiveMode === 'download' || effectiveMode === 'bidirectional') && 
-      (forceMode === 'download' || (remoteTimestamp > localTimestamp && hasDbChanges));
+    let remoteDbAvailable = false;
+    if (downloadOnlyEmptyLocal) {
+      try {
+        remoteDbAvailable = (await client.exists('/' + REMOTE_DB_FILE_GZ)) || (await client.exists('/' + BACKUP_DB_FILE));
+      } catch (err) {
+        console.warn('Could not check whether a remote database exists:', err);
+      }
+    }
+
+    // 2. If remote DB is newer (or forced download) AND has changes, download and replace local DB.
+    // An empty local database always pulls remote data instead of uploading/pushing over it.
+    const shouldDownload = downloadOnlyEmptyLocal
+      ? remoteDbAvailable && (forceMode === 'download' || hasDbChanges || !!remoteMeta)
+      : (effectiveMode === 'download' || effectiveMode === 'bidirectional') &&
+        (forceMode === 'download' || (remoteTimestamp > localTimestamp && hasDbChanges));
 
     if (shouldDownload) {
       console.log('Remote DB is newer and has changes (or forced download). Downloading...');
@@ -653,8 +697,9 @@ export async function syncWebDav(forceMode?: 'download' | 'upload', skipCleanup 
       await store.loadState();
     }
 
-    // 4. Upload Local DB to WebDAV if it has changes (and mode allows it)
-    const shouldUpload = (effectiveMode === 'bidirectional' || effectiveMode === 'upload') && 
+    // 4. Upload Local DB to WebDAV if it has changes (and mode allows it).
+    // An empty local database must never overwrite remote data unless the user explicitly forces an upload.
+    const shouldUpload = !downloadOnlyEmptyLocal && (effectiveMode === 'bidirectional' || effectiveMode === 'upload') && 
       (forceMode === 'upload' || (remoteTimestamp <= localTimestamp && hasDbChanges && !shouldDownload) || dbModifiedDuringSync);
 
     if (shouldUpload) {
@@ -699,7 +744,7 @@ export async function syncWebDav(forceMode?: 'download' | 'upload', skipCleanup 
       }
 
       // If the local version is newer, update the remote version metadata on WebDAV
-      if (localVersionIsNewer) {
+      if (localVersionIsNewer && !downloadOnlyEmptyLocal) {
         const metaTimestamp = remoteTimestamp !== '0' ? remoteTimestamp : new Date().toISOString();
         await client.putFileContents('/' + SYNC_META_FILE, JSON.stringify({ 
           lastSyncedTimestamp: metaTimestamp,

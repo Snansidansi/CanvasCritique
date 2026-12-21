@@ -128,16 +128,12 @@
     };
   });
 
-  // Reactive WebDAV Startup Sync
-  let hasTriggeredStartupSync = false;
-  $effect(() => {
-    if (!hasTriggeredStartupSync && store.settings?.webdavEnabled && store.settings?.webdavSyncOnStartup) {
-      hasTriggeredStartupSync = true;
-      setTimeout(() => {
-        syncWebDav();
-      }, 1000);
-    }
-  });
+  // WebDAV Startup Sync — only once on app start, never when configuring WebDAV at runtime
+  if (store.settings?.webdavEnabled && store.settings?.webdavSyncOnStartup) {
+    setTimeout(() => {
+      syncWebDav();
+    }, 1000);
+  }
 
     const setupShutdownSyncListener = async () => {
       unlistenShutdownSync = platform.app.onShutdownRequested(async () => {
