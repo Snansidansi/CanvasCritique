@@ -203,7 +203,7 @@
             {t('taskEditor.mc.importCsvTextareaLabel') || 'CSV-Text oder Datei'}
           </label>
           <div class="flex items-center gap-2">
-            <!-- Native file input fallback / Tauri picker -->
+            <!-- Native file input fallback -->
             <button
               type="button"
               onclick={handleSelectFile}

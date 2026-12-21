@@ -1,4 +1,4 @@
-import { electronFetch as tauriFetch } from '../platform';
+import { electronFetch } from '../platform';
 import { store } from '../state/store.svelte';
 import { t } from './i18n';
 import { backupDatabase, replaceDatabase, getDb, getSettings, saveSettings, getCanvasDataDir, loadTaskSolutionFromDisk, loadAllCanvasMetadata, updateLocalCanvasMetadata, syncAttemptsTableWithFiles, loadAttemptFromDisk, saveAttemptToDisk } from '../db';
@@ -35,7 +35,7 @@ class CustomWebDAVClient {
     const targetUrl = this.getUrl(path);
     console.log(`[Custom WebDAV Client] Checking exists: ${targetUrl}`);
     try {
-      const response = await tauriFetch(targetUrl, {
+      const response = await electronFetch(targetUrl, {
         method: 'PROPFIND',
         headers: {
           ...(this.authHeader ? { 'Authorization': this.authHeader } : {}),
@@ -54,7 +54,7 @@ class CustomWebDAVClient {
     const targetUrl = this.getUrl(path);
     console.log(`[Custom WebDAV Client] Stat: ${targetUrl}`);
     try {
-      const response = await tauriFetch(targetUrl, {
+      const response = await electronFetch(targetUrl, {
         method: 'PROPFIND',
         headers: {
           ...(this.authHeader ? { 'Authorization': this.authHeader } : {}),
@@ -77,7 +77,7 @@ class CustomWebDAVClient {
   async createDirectory(path: string): Promise<void> {
     const targetUrl = this.getUrl(path);
     console.log(`[Custom WebDAV Client] Creating directory: ${targetUrl}`);
-    const response = await tauriFetch(targetUrl, {
+    const response = await electronFetch(targetUrl, {
       method: 'MKCOL',
       headers: {
         ...(this.authHeader ? { 'Authorization': this.authHeader } : {})
@@ -92,7 +92,7 @@ class CustomWebDAVClient {
   async getFileContents(path: string, options?: { format?: 'text' | 'binary' }): Promise<string | Uint8Array> {
     const targetUrl = this.getUrl(path);
     console.log(`[Custom WebDAV Client] Getting file: ${targetUrl}, format: ${options?.format || 'binary'}`);
-    const response = await tauriFetch(targetUrl, {
+    const response = await electronFetch(targetUrl, {
       method: 'GET',
       headers: {
         ...(this.authHeader ? { 'Authorization': this.authHeader } : {})
@@ -113,7 +113,7 @@ class CustomWebDAVClient {
   async putFileContents(path: string, content: string | Uint8Array, options?: { overwrite?: boolean }): Promise<void> {
     const targetUrl = this.getUrl(path);
     console.log(`[Custom WebDAV Client] Putting file: ${targetUrl}`);
-    const response = await tauriFetch(targetUrl, {
+    const response = await electronFetch(targetUrl, {
       method: 'PUT',
       headers: {
         ...(this.authHeader ? { 'Authorization': this.authHeader } : {}),
@@ -130,7 +130,7 @@ class CustomWebDAVClient {
   async deleteFile(path: string): Promise<void> {
     const targetUrl = this.getUrl(path);
     console.log(`[Custom WebDAV Client] Deleting file: ${targetUrl}`);
-    const response = await tauriFetch(targetUrl, {
+    const response = await electronFetch(targetUrl, {
       method: 'DELETE',
       headers: {
         ...(this.authHeader ? { 'Authorization': this.authHeader } : {})
@@ -146,7 +146,7 @@ class CustomWebDAVClient {
   async getDirectoryContents(path: string): Promise<Array<{ basename: string; lastmod: string; type: 'file' | 'directory' }>> {
     const targetUrl = this.getUrl(path);
     console.log(`[Custom WebDAV Client] Getting directory contents: ${targetUrl}`);
-    const response = await tauriFetch(targetUrl, {
+    const response = await electronFetch(targetUrl, {
       method: 'PROPFIND',
       headers: {
         ...(this.authHeader ? { 'Authorization': this.authHeader } : {}),

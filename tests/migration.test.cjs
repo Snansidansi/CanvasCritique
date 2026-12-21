@@ -146,6 +146,23 @@ test('does not create an empty Electron profile when Tauri data exists without i
   assert.deepEqual(await fs.readFile(path.join(fixture.localDir, 'media', 'image-1.png')), mediaBefore);
 });
 
+test('migrates over Electron runtime artifacts created before app ready', async (t) => {
+  const fixture = await createFixture();
+  t.after(() => fs.rm(fixture.root, { recursive: true, force: true }));
+  await fs.mkdir(path.join(fixture.dataDir, 'Crashpad'), { recursive: true });
+  await fs.mkdir(path.join(fixture.dataDir, 'GPUPersistentCache', 'ShaderCache'), { recursive: true });
+  await fs.writeFile(path.join(fixture.dataDir, 'Local State'), '{}');
+  await fs.writeFile(path.join(fixture.dataDir, 'SingletonLock'), 'lock');
+
+  const result = await migrateTauriData(fixture.options);
+  assert.equal(result.migrated, true);
+  const target = new BetterSqlite3(path.join(fixture.dataDir, dbName), { readonly: true });
+  assert.equal(target.prepare('SELECT id FROM profiles').get().id, 'profile-1');
+  target.close();
+  assert.deepEqual(await fs.readFile(path.join(fixture.dataDir, 'media', 'image-1.png')), Buffer.from([0, 1, 2, 3]));
+  await assert.rejects(fs.access(path.join(fixture.dataDir, 'Crashpad')));
+});
+
 test('does not overwrite files in an existing Electron profile', async (t) => {
   const fixture = await createFixture();
   t.after(() => fs.rm(fixture.root, { recursive: true, force: true }));

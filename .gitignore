@@ -7,10 +7,6 @@ dist-ssr/
 # Electron builds
 release/
 
-# Legacy local Tauri build output; source and configuration are removed
-src-tauri/target/
-src-tauri/gen/
-
 # Logs
 logs
 *.log

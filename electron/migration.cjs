@@ -1,7 +1,42 @@
 const path = require('node:path');
 const fs = require('node:fs/promises');
 const { constants } = require('node:fs');
+const crypto = require('node:crypto');
 const BetterSqlite3 = require('better-sqlite3');
+
+const ELECTRON_RUNTIME_ENTRIES = new Set([
+  'Cache',
+  'Code Cache',
+  'Crash Reports',
+  'Crashpad',
+  'DawnGraphiteCache',
+  'DawnWebGPUCache',
+  'Dictionaries',
+  'GPUCache',
+  'GPUPersistentCache',
+  'GrShaderCache',
+  'IndexedDB',
+  'Local State',
+  'Local Storage',
+  'Network',
+  'Preferences',
+  'Session Storage',
+  'ShaderCache',
+  'Shared Dictionary',
+  'SharedStorage',
+  'SingletonCookie',
+  'SingletonLock',
+  'SingletonSocket',
+  'Trust Tokens',
+  'WebStorage',
+  'blob_storage',
+  'databases',
+  'logs'
+]);
+
+function isElectronRuntimeEntry(name) {
+  return ELECTRON_RUNTIME_ENTRIES.has(name) || name.startsWith('.org.chromium.');
+}
 
 function findTauriSources({ appId, dbName, appDataDir, localDataDir, homeDir, platform, environment }) {
   const configBase = platform === 'win32'
@@ -110,10 +145,14 @@ async function migrateTauriData({ dataDir, appId, dbName, appDataDir, localDataD
     if (error.code !== 'ENOENT') throw error;
   }
 
+  let replaceRuntimeOnlyDirectory = false;
   try {
-    if ((await fs.readdir(dataDir)).length > 0) {
+    const entries = await fs.readdir(dataDir);
+    const profileEntries = entries.filter((name) => !isElectronRuntimeEntry(name));
+    if (profileEntries.length > 0) {
       throw new Error(`An existing Canvas Critique profile is present at ${dataDir}; Tauri data was not copied over it.`);
     }
+    replaceRuntimeOnlyDirectory = true;
   } catch (error) {
     if (error.code !== 'ENOENT') throw error;
   }
@@ -173,8 +212,25 @@ async function migrateTauriData({ dataDir, appId, dbName, appDataDir, localDataD
       JSON.stringify({ version: 1, source: sourceDatabase, completedAt: new Date().toISOString() }, null, 2),
       { flag: 'wx' }
     );
-    try { await fs.rmdir(dataDir); } catch (error) { if (error.code !== 'ENOENT') throw error; }
-    await fs.rename(stage, dataDir);
+    let runtimeBackup = null;
+    if (replaceRuntimeOnlyDirectory) {
+      runtimeBackup = `${dataDir}.tauri-migration-electron-${crypto.randomUUID()}`;
+      try {
+        await fs.rename(dataDir, runtimeBackup);
+      } catch (error) {
+        if (error.code !== 'ENOENT') throw error;
+        runtimeBackup = null;
+      }
+    }
+    try {
+      await fs.rename(stage, dataDir);
+    } catch (error) {
+      if (runtimeBackup) {
+        try { await fs.rename(runtimeBackup, dataDir); } catch {}
+      }
+      throw error;
+    }
+    if (runtimeBackup) await fs.rm(runtimeBackup, { recursive: true, force: true });
     return { migrated: true, source: sourceDatabase };
   } catch (error) {
     await fs.rm(stage, { recursive: true, force: true });

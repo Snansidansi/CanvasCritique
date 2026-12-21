@@ -26,6 +26,7 @@ check:
 	npm run check
 
 clean:
+	rm -rf dist release
 
 clean-all: clean
 	rm -rf node_modules
