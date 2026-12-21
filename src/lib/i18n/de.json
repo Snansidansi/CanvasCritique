@@ -749,11 +749,11 @@
       "btnYes": "Ja",
       "btnNo": "Nein",
       "btnSkip": "Version überspringen",
-      "linuxPopupMsg": "Version {version} ist verfügbar. Öffne die GitHub-Release-Seite, lade das .deb-Paket herunter und installiere es über den Paketmanager.",
+      "linuxPopupMsg": "Version {version} ist verfügbar. Lade das Update herunter und installiere es. Falls das AppImage nicht aktualisiert werden kann, öffne die GitHub-Release-Seite.",
       "btnOpenRelease": "Release öffnen",
       "btnLater": "Später",
       "openReleaseError": "Release-Seite konnte nicht geöffnet werden.",
-      "noInstallerFound": "Keine passende Installationsdatei (.exe oder .deb) in diesem Release gefunden."
+      "noInstallerFound": "Keine passende Installationsdatei (.exe oder .AppImage) in diesem Release gefunden."
     },
     "stylus": {
       "title": "Stift",

@@ -4,9 +4,8 @@
   import { onMount, onDestroy } from "svelte";
   import { t } from "./lib/services/i18n";
   import { syncWebDav } from "./lib/services/webdav";
-  import { invoke } from "@tauri-apps/api/core";
-  import { listen } from "@tauri-apps/api/event";
-  import { cleanupInstaller, checkForUpdates } from "./lib/services/update";
+  import { platform } from "./lib/platform";
+  import { checkForUpdates } from "./lib/services/update";
 
   // Local state variables for export popup checkboxes
   let exportIncludeCritique = $state(true);
@@ -57,12 +56,7 @@
   import Templates from "./lib/views/Templates.svelte";
   import Notification from "./lib/components/Notification.svelte";
   import { initTouchDragPolyfill } from "./lib/utils/touchDragPolyfill";
-  import { isWindowsPlatform, restoreWindowState, setupWindowStateListeners } from "./lib/services/windowState";
-
-  $effect(() => {
-    // Always intercept close to clean up orphaned media files
-    invoke("set_sync_on_shutdown", { enabled: true }).catch(err => console.error("set_sync_on_shutdown failed:", err));
-  });
+  import { isWindowsPlatform, restoreWindowState, saveWindowStateImmediately, setupWindowStateListeners } from "./lib/services/windowState";
 
   $effect(() => {
     if (store.settings && store.settings.stylusMode !== undefined) {
@@ -72,9 +66,6 @@
 
   onMount(() => {
     initTouchDragPolyfill();
-
-    // Clean up installer if it was left behind
-    cleanupInstaller();
 
     // Check for updates automatically if enabled
     if (store.settings.autoUpdateCheckEnabled) {
@@ -149,8 +140,9 @@
   });
 
     const setupShutdownSyncListener = async () => {
-      unlistenShutdownSync = await listen("trigger-shutdown-sync", async () => {
+      unlistenShutdownSync = platform.app.onShutdownRequested(async () => {
         try {
+          await saveWindowStateImmediately();
           if (store.settings.webdavEnabled && store.settings.webdavSyncOnShutdown) {
             // syncWebDav automatically triggers cleanOrphanedMedia first
             await syncWebDav();
@@ -161,7 +153,7 @@
         } catch (err) {
           console.error("Shutdown cleanup/sync failed:", err);
         } finally {
-          await invoke("exit_app");
+          await platform.app.exitAfterSync();
         }
       });
     };
@@ -530,4 +522,3 @@
     </div>
   </div>
 {/if}
-

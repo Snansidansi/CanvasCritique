@@ -60,9 +60,7 @@ import {
 import { tick } from 'svelte';
 
 import { getMediaDataUrl, saveMediaToDb, migrateMediaFromFs, migrateMediaHashes, migrateMediaExtensions, deleteMediaForTask, collectMediaIds, saveMediaBytesToDb, deleteMediaFromDb } from '../db/media';
-import { save } from '@tauri-apps/plugin-dialog';
-import { writeTextFile } from '@tauri-apps/plugin-fs';
-import { downloadDir } from '@tauri-apps/api/path';
+import { appDataDir, downloadDir, exists, join, readFile, save, writeFile, writeTextFile } from '../platform';
 import { createPack, parsePack } from '../utils/ccpack';
 
 // Re-export everything from types and defaults so existing imports in other files don't break
@@ -341,8 +339,6 @@ class CanvasCritiqueStore {
       this.settings.lastSyncedTimestamp = '';
       this.settings.lastSyncedDbHash = '';
       try {
-        const { appDataDir, join } = await import('@tauri-apps/api/path');
-        const { exists, readFile } = await import('@tauri-apps/plugin-fs');
         const appDir = await appDataDir();
         const syncStatePath = await join(appDir, 'canvascritique_sync_state.json');
         if (await exists(syncStatePath)) {
@@ -2565,7 +2561,6 @@ class CanvasCritiqueStore {
             const packBytes = await createPack(exportData, mediaIdsToPack);
 
             // 3. Write file
-            const { writeFile } = await import('@tauri-apps/plugin-fs');
             await writeFile(filePath, packBytes);
 
             this.showNotification(
@@ -2750,7 +2745,6 @@ class CanvasCritiqueStore {
       const packBytes = await createPack(payload, mediaIdsToPack);
 
       // 3. Write file
-      const { writeFile } = await import('@tauri-apps/plugin-fs');
       await writeFile(filePath, packBytes);
 
       this.showNotification(
@@ -3457,7 +3451,6 @@ class CanvasCritiqueStore {
       };
 
       const packBytes = await (await import('../utils/ccpack')).createPack(exportData, mediaIdsToPack);
-      const { writeFile } = await import('@tauri-apps/plugin-fs');
       await writeFile(filePath, packBytes);
 
       this.showNotification(

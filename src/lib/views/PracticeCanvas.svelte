@@ -5,8 +5,7 @@
   import { t } from '../services/i18n';
   import { jsPDF } from 'jspdf';
   import html2canvas from 'html2canvas';
-  import { save } from '@tauri-apps/plugin-dialog';
-  import { writeFile } from '@tauri-apps/plugin-fs';
+  import { save, writeFile } from '../platform';
   import { getFileModality, getModelSupportedModalities } from '../utils/modality';
 
   // Subcomponents

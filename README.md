@@ -95,115 +95,52 @@ These markers are drawn directly on the canvas.
 
 Each marker contains feedback for a specific part of the drawing (for example incorrect angle, wrong height, bad alignment, etc.).
 
-## Linux (.deb) Build Guide
+## Desktop Builds
 
-Canvas Critique can be built as a Debian package for Ubuntu and Kubuntu. Build it natively on Ubuntu/Kubuntu 22.04 or newer; a Windows or WSL cross-build does not produce a Linux package.
+Canvas Critique uses Electron. The supported release targets are a Linux x64 AppImage and a Windows x64 NSIS installer. Rust and cross-compilation from WSL are not required.
 
 ### Prerequisites
 
-Install Node.js/npm, Rust (via rustup), and the Linux development libraries required by Tauri and WebKitGTK:
+- Node.js 22 and npm
+- Linux builds: Linux x64, Python 3, and a C/C++ build toolchain for the native SQLite module
+- Windows builds: Windows x64 and the native build tools installed by the Node.js native-module toolchain
 
-```bash
-sudo apt update
-sudo apt install -y build-essential curl wget file libssl-dev libgtk-3-dev \
-  libayatana-appindicator3-dev librsvg2-dev libwebkit2gtk-4.1-dev \
-  libjavascriptcoregtk-4.1-dev libsoup-3.0-dev libdbus-1-dev libxdo-dev
-```
+### Development
 
-Install the JavaScript dependencies and build the Debian package:
+Install dependencies and launch Vite with Electron:
 
 ```bash
 npm ci
-make build-linux-deb
+npm run dev
 ```
 
-The package is created under `src-tauri/target/release/bundle/deb/`. Install it with the desktop package installer or with `sudo apt install ./path/to/package.deb`; the package declares its WebKitGTK, GTK, and `xdg-utils` runtime dependencies. `xdg-open` is used to open attachments in the desktop's default application.
+`npm run dev:web` starts only the renderer in a browser. Native desktop APIs are available only in Electron.
 
-The `.deb` installs the app but does not migrate application data from another operating system. Use the application's existing import/export or WebDAV features to transfer data.
+### Package Builds
 
-## WSL Development & Windows Build Guide
+```bash
+npm run package:linux
+npm run package:windows
+```
 
-To develop this project inside WSL (Windows Subsystem for Linux) and compile it into a native Windows executable (`.exe`), follow this guide.
+`make build-linux` and `make build-windows` provide the same platform-specific builds. Outputs are written to `release/`. Linux packaging produces an x64 `.AppImage`; Windows packaging produces an x64 NSIS setup `.exe`.
 
-### Prerequisites (WSL)
+For a local type check and frontend production build, run `npm run check`. GitHub Actions builds the two installers on their native operating systems and attaches them together with Electron-Updater metadata to version-tagged releases.
 
-Run the following commands inside your WSL terminal to set up the build tools:
+### Install and Update
 
-1. **Install Node.js & npm:**
-   Ensure you have Node.js (LTS version recommended) and npm installed.
+Make the Linux AppImage executable and run it as the current user:
 
-2. **Install Rust:**
-   Install Rust via rustup if you haven't already:
-   ```bash
-   curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
-   source $HOME/.cargo/env
-   ```
+```bash
+chmod +x Canvas-Critique-*.AppImage
+./Canvas-Critique-*.AppImage
+```
 
-3. **Install Debian Packages:**
-   Install the required cross-compilation packages (`clang`, `lld`, and optionally `nsis` to build the setup installer):
-   ```bash
-   sudo apt update
-   sudo apt install -y lld clang nsis
-   ```
+Run the Windows setup executable and follow the installer prompts. In-app update checks remain controlled by the existing setting and confirmation dialog. Updates are downloaded and installed only after confirmation; Linux updates require a writable AppImage installation.
 
-4. **Install Linux Dev Packages (for `cargo check` on host):**
-   These are required to compile the Tauri backend on the Linux host for development:
-   ```bash
-   sudo apt install -y libdbus-1-dev libglib2.0-dev libgtk-3-dev libjavascriptcoregtk-4.1-dev libsoup-3.0-dev libwebkit2gtk-4.1-dev
-   ```
+On the first Electron launch, existing Tauri data is copied into Electron's user-data directory. The original Tauri files are retained. Migration validates the SQLite database and referenced media before committing the copied profile; an existing Electron profile is never silently overwritten.
 
-5. **Add the Windows MSVC Target to Rust:**
-    ```bash
-    rustup target add x86_64-pc-windows-msvc
-    ```
-
-6. **Install `cargo-xwin`:**
-   Installs the tool that fetches and configures the Windows SDK headers:
-   ```bash
-   cargo install --locked cargo-xwin
-   ```
-
-7. **Link LLVM Tools:**
-   Tauri relies on `llvm-rc` to compile Windows resource files and `llvm-lib` for managing libraries. Link these versioned LLVM tools into Cargo's binary path:
-   ```bash
-   ln -sf /usr/bin/llvm-rc-18 $HOME/.cargo/bin/llvm-rc
-   ln -sf /usr/bin/llvm-lib-18 $HOME/.cargo/bin/llvm-lib
-   ```
-
-### Commands
-
-This project includes a `Makefile` to quickly run commands:
-
-* **Start the development server:**
-  ```bash
-  make dev
-  ```
-
-* **Build the Windows Application (.exe):**
-  ```bash
-  make build
-  ```
-
-* **Clean build output files:**
-  ```bash
-  make clean
-  ```
-
-* **Perform a deep clean (including node_modules):**
-  ```bash
-  make clean-all
-  ```
-
-### Where to Find the Build Artifacts
-
-After running `make build`, the outputs are located at:
-
-* **Raw Standalone Executable (`canvascritique.exe`):**
-  `src-tauri/target/x86_64-pc-windows-msvc/release/canvascritique.exe`  
-  *(You can run this `.exe` directly on your Windows host by navigating to `<project-folder>\src-tauri\target\x86_64-pc-windows-msvc\release\` inside your WSL file share)*
-
-* **Setup Installer (`CanvasCritique_<version>_x64-setup.exe`):**
-  `src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/`
+Clean generated frontend and package output with `make clean`; `make clean-all` also removes `node_modules`.
 
 ---
 

@@ -1,6 +1,5 @@
 <script lang="ts">
-  import { open } from '@tauri-apps/plugin-dialog';
-  import { readFile } from '@tauri-apps/plugin-fs';
+  import { open, readFile } from '../../platform';
   import { t } from '../../services/i18n';
   import type { MultipleChoiceTask, MultipleChoiceOption } from '../../state/types';
 

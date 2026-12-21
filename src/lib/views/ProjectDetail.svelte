@@ -6,8 +6,7 @@
   import LessonIconModal from '../components/project/LessonIconModal.svelte';
   import { t } from '../services/i18n';
   import { saveMediaToDb } from '../db/media';
-  import { open } from '@tauri-apps/plugin-dialog';
-  import { readFile } from '@tauri-apps/plugin-fs';
+  import { open, readFile } from '../platform';
 
   // Derived project state from store
   let project = $derived(store.activeProject || ({

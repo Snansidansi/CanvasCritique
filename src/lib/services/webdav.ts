@@ -1,10 +1,9 @@
-import { fetch as tauriFetch } from '@tauri-apps/plugin-http';
+import { electronFetch as tauriFetch } from '../platform';
 import { store } from '../state/store.svelte';
 import { t } from './i18n';
 import { backupDatabase, replaceDatabase, getDb, getSettings, saveSettings, getCanvasDataDir, loadTaskSolutionFromDisk, loadAllCanvasMetadata, updateLocalCanvasMetadata, syncAttemptsTableWithFiles, loadAttemptFromDisk, saveAttemptToDisk } from '../db';
 import { defaultSettings } from '../state/defaults';
-import { appLocalDataDir, appDataDir, join } from '@tauri-apps/api/path';
-import { readFile, remove, exists, mkdir, readDir, stat } from '@tauri-apps/plugin-fs';
+import { appLocalDataDir, appDataDir, join, readFile, remove, exists, mkdir, readDir, stat, writeFile } from '../platform';
 import pkg from '../../../package.json';
 
 const SYNC_META_FILE = 'canvascritique_sync_meta.json';
@@ -247,7 +246,6 @@ async function saveLocalSyncState(timestamp: string, dbHash: string): Promise<vo
     const path = await join(appData, 'canvascritique_sync_state.json');
     const state = { lastSyncedTimestamp: timestamp, lastSyncedDbHash: dbHash };
     const bytes = new TextEncoder().encode(JSON.stringify(state, null, 2));
-    const { writeFile } = await import('@tauri-apps/plugin-fs');
     await writeFile(path, bytes);
   } catch (err) {
     console.error('Failed to save local sync state file:', err);
@@ -561,7 +559,6 @@ export async function syncWebDav(forceMode?: 'download' | 'upload', skipCleanup 
       }
 
       // Write download to the backup path
-      const { writeFile } = await import('@tauri-apps/plugin-fs');
       await writeFile(localBackupPath, downloadedBytes);
 
       // Keep local client-specific WebDAV settings to restore after replace
@@ -841,7 +838,6 @@ async function syncCanvasData(client: WebDAVClient, syncMode: 'bidirectional' | 
           const compressed = await client.getFileContents(`${REMOTE_CANVAS_DIR}/${item.remoteName}`, { format: 'binary' }) as Uint8Array;
           const decompressed = await decompressGzip(compressed);
           const filePath = await join(localCanvasDir, item.localName);
-          const { writeFile } = await import('@tauri-apps/plugin-fs');
           await writeFile(filePath, decompressed);
 
           await updateLocalCanvasMetadata(id, remoteInfo.lastmod.toISOString());
@@ -867,7 +863,6 @@ async function syncCanvasData(client: WebDAVClient, syncMode: 'bidirectional' | 
             const compressed = await client.getFileContents(`${REMOTE_CANVAS_DIR}/${item.remoteName}`, { format: 'binary' }) as Uint8Array;
             const decompressed = await decompressGzip(compressed);
             const filePath = await join(localCanvasDir, item.localName);
-            const { writeFile } = await import('@tauri-apps/plugin-fs');
             await writeFile(filePath, decompressed);
             await updateLocalCanvasMetadata(id, remoteInfo.lastmod.toISOString());
             filesTransferred = true;
@@ -918,7 +913,6 @@ async function syncCanvasData(client: WebDAVClient, syncMode: 'bidirectional' | 
               const compressed = await client.getFileContents(`${REMOTE_CANVAS_DIR}/${item.remoteName}`, { format: 'binary' }) as Uint8Array;
               const decompressed = await decompressGzip(compressed);
               const filePath = await join(localCanvasDir, item.localName);
-              const { writeFile } = await import('@tauri-apps/plugin-fs');
               await writeFile(filePath, decompressed);
               await updateLocalCanvasMetadata(id, remoteInfo.lastmod.toISOString());
               filesTransferred = true;
@@ -1036,7 +1030,6 @@ async function syncMedia(client: WebDAVClient, syncMode: 'bidirectional' | 'down
         try {
           const bytes = await client.getFileContents(`${REMOTE_MEDIA_DIR}/${id}`, { format: 'binary' }) as Uint8Array;
           const filePath = await join(mediaDir, id);
-          const { writeFile } = await import('@tauri-apps/plugin-fs');
           await writeFile(filePath, bytes);
           filesTransferred = true;
         } catch (err) {
@@ -1044,7 +1037,6 @@ async function syncMedia(client: WebDAVClient, syncMode: 'bidirectional' | 'down
           // Create a local placeholder (0-byte file) to prevent repeated download attempts and sync failures
           try {
             const filePath = await join(mediaDir, id);
-            const { writeFile } = await import('@tauri-apps/plugin-fs');
             await writeFile(filePath, new Uint8Array(0));
             console.log(`Created empty local placeholder file for missing remote media ${id}`);
             filesTransferred = true;

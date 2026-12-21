@@ -5,8 +5,7 @@
   import DeleteProfileConfirm from "../components/dashboard/DeleteProfileConfirm.svelte";
   import { t } from "../services/i18n";
   import { syncWebDav } from "../services/webdav";
-  import { open } from '@tauri-apps/plugin-dialog';
-  import { readFile } from '@tauri-apps/plugin-fs';
+  import { open, readFile } from '../platform';
 
   // Local state
   let searchQuery = $state("");

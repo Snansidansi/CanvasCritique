@@ -1,4 +1,5 @@
-import Database from '@tauri-apps/plugin-sql';
+import Database from './platform/database';
+import { appDataDir, appLocalDataDir, copyFile, exists, join, mkdir, readDir, readFile, remove, rename, stat, writeFile } from './platform';
 import type { Profile, Settings, Project, Task, CustomBackground, ProjectSettingsOverride, RequestLog, TaskAttempt } from './state/types';
 import { defaultSettings, defaultProjects } from './state/defaults';
 import { getAttemptCreationMs } from './utils/attempts';
@@ -345,17 +346,15 @@ export async function backupDatabase(destAbsoluteOrRelativePath: string): Promis
   const db = getDb();
   // We need to delete the file first if it exists, otherwise VACUUM INTO fails.
   try {
-    const { remove } = await import('@tauri-apps/plugin-fs');
     await remove(destAbsoluteOrRelativePath);
   } catch (_) {} // ignore if it doesn't exist
-  await db.execute(`VACUUM INTO '${destAbsoluteOrRelativePath}'`);
+  const escapedPath = destAbsoluteOrRelativePath.replaceAll("'", "''");
+  await db.execute(`VACUUM INTO '${escapedPath}'`);
 }
 
 export async function replaceDatabase(sourceAbsolutePath: string): Promise<void> {
   await closeDb();
   
-  const { appDataDir, join } = await import('@tauri-apps/api/path');
-  const { copyFile, exists, remove } = await import('@tauri-apps/plugin-fs');
   
   const dir = await appDataDir();
   const dbPath = await join(dir, 'canvascritique.db');
@@ -591,8 +590,6 @@ export async function deleteProject(db: Database, id: string): Promise<void> {
 let cachedCanvasDataDir: string | null = null;
 export async function getCanvasDataDir(): Promise<string> {
   if (cachedCanvasDataDir) return cachedCanvasDataDir;
-  const { appLocalDataDir, join } = await import('@tauri-apps/api/path');
-  const { exists, mkdir } = await import('@tauri-apps/plugin-fs');
   const appData = await appLocalDataDir();
   const canvasDataPath = await join(appData, 'canvas_data');
   if (!(await exists(canvasDataPath))) {
@@ -605,8 +602,6 @@ export async function getCanvasDataDir(): Promise<string> {
 export async function saveTaskSolutionToDisk(taskId: string, solutionData: { canvasData?: any; editorText?: string; multipleChoiceAnswers?: Record<string, string[]>; audioRecordings?: any[]; editors?: Record<string, any> }): Promise<void> {
   try {
     const canvasDataDir = await getCanvasDataDir();
-    const { join } = await import('@tauri-apps/api/path');
-    const { exists, readFile, writeFile } = await import('@tauri-apps/plugin-fs');
     const filePath = await join(canvasDataDir, `${taskId}.json`);
 
     let currentData: { canvasData: any; editorText: string; multipleChoiceAnswers?: Record<string, string[]>; audioRecordings?: any[]; editors: Record<string, any>; updatedAt?: string } = {
@@ -663,8 +658,6 @@ export async function saveTaskSolutionToDisk(taskId: string, solutionData: { can
 export async function loadTaskSolutionFromDisk(taskId: string): Promise<{ canvasData: any; editorText: string; multipleChoiceAnswers: Record<string, string[]>; audioRecordings: any[]; editors: Record<string, any>; updatedAt?: string }> {
   try {
     const canvasDataDir = await getCanvasDataDir();
-    const { join } = await import('@tauri-apps/api/path');
-    const { exists, readFile } = await import('@tauri-apps/plugin-fs');
     const filePath = await join(canvasDataDir, `${taskId}.json`);
     if (await exists(filePath)) {
       const raw = await readFile(filePath);
@@ -695,8 +688,6 @@ export async function loadTaskSolutionFromDisk(taskId: string): Promise<{ canvas
 export async function saveAttemptToDisk(attemptId: string, updates: Partial<TaskAttempt & { updatedAt?: string }>): Promise<void> {
   try {
     const canvasDataDir = await getCanvasDataDir();
-    const { join } = await import('@tauri-apps/api/path');
-    const { writeFile, exists, mkdir, readFile, remove } = await import('@tauri-apps/plugin-fs');
     
     if (!(await exists(canvasDataDir))) {
       await mkdir(canvasDataDir, { recursive: true });
@@ -766,8 +757,6 @@ export async function saveAttemptToDisk(attemptId: string, updates: Partial<Task
 export async function loadAttemptFromDisk(attemptId: string): Promise<TaskAttempt & { updatedAt?: string } | null> {
   try {
     const canvasDataDir = await getCanvasDataDir();
-    const { join } = await import('@tauri-apps/api/path');
-    const { exists, readFile, rename } = await import('@tauri-apps/plugin-fs');
     const filePath = await join(canvasDataDir, `${attemptId}.json`);
     const legacyPath = await join(canvasDataDir, `attempt_${attemptId}.json`);
 
@@ -823,8 +812,6 @@ export async function loadAttemptCanvasDataFromDisk(attemptId: string): Promise<
 export async function deleteAttemptCanvasDataFile(attemptId: string): Promise<void> {
   try {
     const canvasDataDir = await getCanvasDataDir();
-    const { join } = await import('@tauri-apps/api/path');
-    const { exists, remove } = await import('@tauri-apps/plugin-fs');
     const filePath = await join(canvasDataDir, `${attemptId}.json`);
     if (await exists(filePath)) {
       await remove(filePath);
@@ -884,8 +871,6 @@ export async function deleteTaskSolutionFile(db: Database, taskId: string): Prom
     }
 
     const canvasDataDir = await getCanvasDataDir();
-    const { join } = await import('@tauri-apps/api/path');
-    const { exists, remove } = await import('@tauri-apps/plugin-fs');
     const filePath = await join(canvasDataDir, `${taskId}.json`);
     if (await exists(filePath)) {
       await remove(filePath);
@@ -1008,8 +993,6 @@ export async function getTasks(db: Database): Promise<Task[]> {
 
       // Delete the legacy task solution file since we successfully migrated it
       try {
-        const { join } = await import('@tauri-apps/api/path');
-        const { remove, exists } = await import('@tauri-apps/plugin-fs');
         const filePath = await join(await getCanvasDataDir(), `${task.id}.json`);
         if (await exists(filePath)) {
           await remove(filePath);
@@ -1021,8 +1004,6 @@ export async function getTasks(db: Database): Promise<Task[]> {
       // If we already have attempts but there's still a legacy file, clean it up!
       if (solution.canvasData || solution.editorText) {
         try {
-          const { join } = await import('@tauri-apps/api/path');
-          const { remove, exists } = await import('@tauri-apps/plugin-fs');
           const filePath = await join(await getCanvasDataDir(), `${task.id}.json`);
           if (await exists(filePath)) {
             await remove(filePath);
@@ -1399,8 +1380,6 @@ export async function deleteAttempt(db: Database, id: string): Promise<void> {
 export async function loadAllCanvasMetadata(): Promise<Record<string, string>> {
   try {
     const canvasDataDir = await getCanvasDataDir();
-    const { join } = await import('@tauri-apps/api/path');
-    const { exists, readFile, readDir, stat, writeFile } = await import('@tauri-apps/plugin-fs');
     const metadataPath = await join(canvasDataDir, 'canvas_metadata.json');
     
     if (await exists(metadataPath)) {
@@ -1451,8 +1430,6 @@ export async function loadAllCanvasMetadata(): Promise<Record<string, string>> {
 export async function updateLocalCanvasMetadata(taskId: string, updatedAt: string): Promise<void> {
   try {
     const canvasDataDir = await getCanvasDataDir();
-    const { join } = await import('@tauri-apps/api/path');
-    const { exists, readFile, writeFile } = await import('@tauri-apps/plugin-fs');
     const metadataPath = await join(canvasDataDir, 'canvas_metadata.json');
     let metadata: Record<string, string> = {};
     if (await exists(metadataPath)) {
@@ -1471,8 +1448,6 @@ export async function updateLocalCanvasMetadata(taskId: string, updatedAt: strin
 export async function removeLocalCanvasMetadata(taskId: string): Promise<void> {
   try {
     const canvasDataDir = await getCanvasDataDir();
-    const { join } = await import('@tauri-apps/api/path');
-    const { exists, readFile, writeFile } = await import('@tauri-apps/plugin-fs');
     const metadataPath = await join(canvasDataDir, 'canvas_metadata.json');
     if (await exists(metadataPath)) {
       let metadata: Record<string, string> = {};
@@ -1494,8 +1469,6 @@ export async function syncAttemptsTableWithFiles(db: Database): Promise<void> {
   console.log('Self-healing task_attempts table from local disk files...');
   try {
     const canvasDataDir = await getCanvasDataDir();
-    const { join } = await import('@tauri-apps/api/path');
-    const { exists, readDir, rename, remove } = await import('@tauri-apps/plugin-fs');
 
     if (!(await exists(canvasDataDir))) {
       return;

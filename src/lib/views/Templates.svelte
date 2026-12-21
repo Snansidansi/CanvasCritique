@@ -3,8 +3,7 @@
   import { t } from '../services/i18n';
   import CreateTemplateModal from '../components/templates/CreateTemplateModal.svelte';
   import CopyLessonModal from '../components/templates/CopyLessonModal.svelte';
-  import { open } from '@tauri-apps/plugin-dialog';
-  import { readFile } from '@tauri-apps/plugin-fs';
+  import { open, readFile } from '../platform';
 
   let searchQuery = $state("");
   let filterType = $state<'all' | 'profile' | 'global'>('all');

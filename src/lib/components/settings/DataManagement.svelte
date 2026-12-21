@@ -5,8 +5,7 @@
   import { getMediaDataUrl, saveMediaToDb } from '../../db/media';
   import WebDavSettings from './WebDavSettings.svelte';
 
-  import { open } from '@tauri-apps/plugin-dialog';
-  import { readFile } from '@tauri-apps/plugin-fs';
+  import { open, readFile } from '../../platform';
 
   // Local state for settings view tabs
   let activeTab = $state('settings'); // 'settings' | 'data'

@@ -1,8 +1,7 @@
 import { getDb } from '../db';
 import { v4 as uuidv4 } from './uuid';
-import { appLocalDataDir, join } from '@tauri-apps/api/path';
-import { exists, mkdir, readFile, writeFile, remove } from '@tauri-apps/plugin-fs';
-import { invoke } from '@tauri-apps/api/core';
+import { appLocalDataDir, exists, join, mkdir, readFile, remove, writeFile } from '../platform';
+import { platform } from '../platform';
 
 function getMimeAndBase64(dataUrl: string): { mimeType: string; base64: string } | null {
   const match = dataUrl.match(/^data:(.*?);base64,(.*)$/);
@@ -152,7 +151,7 @@ export async function getMediaBlobUrl(mediaId: string): Promise<string> {
   const mediaDir = await getMediaDir();
   const filePath = await join(mediaDir, mediaId);
   const bytes = await readFile(filePath);
-  const blob = new Blob([bytes], { type: mime_type });
+  const blob = new Blob([bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer], { type: mime_type });
   return URL.createObjectURL(blob);
 }
 
@@ -303,8 +302,6 @@ export { collectMediaIds };
 
 export async function migrateMediaFromFs(): Promise<void> {
   try {
-    const { appLocalDataDir } = await import('@tauri-apps/api/path');
-    const { readFile } = await import('@tauri-apps/plugin-fs');
     const appData = await appLocalDataDir();
     const mediaDir = `${appData}media/`;
 
@@ -545,7 +542,7 @@ export async function openAttachmentInDefaultApp(file: { name: string; dataUrl?:
       throw new Error(`Media file ${file.mediaId} not found on disk`);
     }
 
-    await invoke('open_file', { path: filePath });
+    await platform.app.openExternal(filePath);
   } catch (err) {
     console.error('[media] openAttachmentInDefaultApp failed:', err);
     throw err;
