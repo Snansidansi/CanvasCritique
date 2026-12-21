@@ -60,6 +60,7 @@
     "files": [
       "dist/**/*",
       "electron/**/*",
+      "app-icon.png",
       "node_modules/**/*",
       "package.json"
     ],

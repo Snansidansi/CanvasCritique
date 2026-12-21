@@ -1,4 +1,4 @@
-const { app, BrowserWindow, dialog, ipcMain, net, screen, shell } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, nativeImage, net, screen, shell } = require('electron');
 const path = require('node:path');
 const fsSync = require('node:fs');
 const fs = require('node:fs/promises');
@@ -7,10 +7,11 @@ const BetterSqlite3 = require('better-sqlite3');
 const { autoUpdater } = require('electron-updater');
 const { migrateTauriData } = require('./migration.cjs');
 const { assertSafeSql } = require('./sql-policy.cjs');
+const { APP_ID, ensureLinuxDesktopIntegration } = require('./linux-desktop.cjs');
 
 if (process.argv.includes('--dev')) process.env.VITE_DEV_SERVER_URL ||= 'http://127.0.0.1:1420';
 
-const APP_ID = 'com.canvascritique.app';
+const appIcon = nativeImage.createFromPath(path.join(__dirname, '..', 'app-icon.png'));
 const DB_NAME = 'canvascritique.db';
 const ROOTS = new Set(['data', 'localData']);
 const externalFileGrants = new Set();
@@ -24,6 +25,7 @@ let pendingUpdateInstall = false;
 const windowStateListeners = new Map();
 
 app.setName('Canvas Critique');
+app.setDesktopName(APP_ID);
 app.setAppUserModelId(APP_ID);
 app.setPath('userData', path.join(app.getPath('appData'), 'CanvasCritique'));
 if (!app.requestSingleInstanceLock()) app.quit();
@@ -120,6 +122,7 @@ function createWindow() {
     minWidth: 760,
     minHeight: 560,
     title: 'Canvas Critique',
+    icon: appIcon.isEmpty() ? undefined : appIcon.resize({ width: 256 }),
     resizable: true,
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
@@ -390,6 +393,14 @@ autoUpdater.on('error', (error) => mainWindow?.webContents.send('update:error', 
 
 app.whenReady().then(async () => {
   try {
+    if (process.platform === 'linux' && process.env.APPIMAGE) {
+      ensureLinuxDesktopIntegration({
+        appImagePath: path.resolve(process.env.APPIMAGE),
+        icon: appIcon,
+        xdgDataHome: process.env.XDG_DATA_HOME,
+        homeDir: app.getPath('home')
+      });
+    }
     await fs.mkdir(path.dirname(dataDir), { recursive: true });
     await runDataMigration();
     await fs.mkdir(dataDir, { recursive: true });
